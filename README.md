@@ -12,4 +12,5 @@
 - `index.html`: 各コンテンツへのポータル画面
 - `matt-cardona-vs-nick-gage-ja-subs/`: 「The Untold Story of Matt Cardona vs. Nick Gage (日本語字幕)」コンテンツ
   - ※ 個別リポジトリ `kuchida1981/matt-cardona-vs-nick-gage-ja-subs` から GitHub Actions で自動同期されます。
+- `hoshihiroi-no-yoru/`: ブラウザゲーム「星拾いの夜」(1ファイル、外部依存なし)
 - `(新規プロジェクト)/`: 今後追加されるコンテンツ
