@@ -1029,6 +1029,41 @@
     }
   ];
 
+  // Canonical PC reference aspect (16:10 sky above waterY = 0.865 * H)
+  const PC_REF_ASPECT = 16 / (10 * 0.865);
+
+  // Precomputed canonical centered shapes so portrait mode preserves exact PC aspect ratio
+  const CONSTELLATION_SHAPES = CONSTELLATIONS.map((c) => {
+    const pts = c.stars.map(([nx, ny]) => [nx * PC_REF_ASPECT, ny]);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of pts) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    return {
+      bw: Math.max(0.01, maxX - minX),
+      bh: Math.max(0.01, maxY - minY),
+      offsets: pts.map(([x, y]) => [x - cx, y - cy])
+    };
+  });
+
+  // Strictly disjoint portrait cells [x0, y0, x1, y1] within safe sky area.
+  // Top-right [0.69..1.00, 0.00..0.25] is reserved for the Moon.
+  const PORTRAIT_CELLS = [
+    [0.45, 0.03, 0.68, 0.24], // 0: こと座 (Lyra)
+    [0.40, 0.26, 1.00, 0.43], // 1: カシオペア座 (Cassiopeia)
+    [0.36, 0.45, 0.62, 0.65], // 2: いるか座 (Delphinus)
+    [0.00, 0.67, 0.50, 0.99], // 3: はくちょう座 (Cygnus)
+    [0.00, 0.00, 0.44, 0.19], // 4: かんむり座 (Corona Borealis)
+    [0.64, 0.46, 1.00, 0.73], // 5: オリオン座 (Orion)
+    [0.00, 0.22, 0.34, 0.58], // 6: こぐま座 (Ursa Minor)
+    [0.53, 0.75, 1.00, 0.99]  // 7: ペガスス座 (Pegasus)
+  ];
+
   // =========================================================================
   // Star Types (shooting star personalities)
   // =========================================================================
@@ -1630,6 +1665,7 @@
   let fireflies = [];
   let landscape = null;
   let milkyWayCanvas = null;
+  let constellationCoords = [];
   let moon = { x: 0, y: 0, r: 34 };
   let cabin = { x: 0, y: 0 };
 
@@ -1821,6 +1857,89 @@
         });
       }
     }
+
+    buildConstellationCoords();
+  }
+
+  function buildConstellationCoords() {
+    // Landscape (PC): preserve exact original coordinates unchanged
+    if (W >= H) {
+      constellationCoords = CONSTELLATIONS.map((c) =>
+        c.stars.map(([nx, ny]) => [nx * W, ny * waterY])
+      );
+      return;
+    }
+
+    // Portrait: preserve each constellation's PC aspect ratio and lay out cleanly
+    // in disjoint cells avoiding top HUD, Moon, bottom hills/trees/cabin, and screen edges.
+    const safeLeft = Math.max(18, W * 0.05);
+    const safeRight = W - safeLeft;
+    const availW = Math.max(120, safeRight - safeLeft);
+
+    const safeTop = W <= 600
+      ? Math.max(94, H * 0.116)
+      : Math.max(114, H * 0.112);
+
+    let highestTerrainY = waterY;
+    if (landscape) {
+      for (const [, y] of landscape.farRidge) {
+        if (y < highestTerrainY) highestTerrainY = y;
+      }
+      for (const tr of landscape.trees) {
+        const topY = tr.y - tr.h;
+        if (topY < highestTerrainY) highestTerrainY = topY;
+      }
+      highestTerrainY = Math.min(highestTerrainY, cabin.y - 24);
+    }
+    const safeBottom = Math.max(safeTop + 180, Math.min(highestTerrainY - 14, H * 0.705));
+    const availH = safeBottom - safeTop;
+
+    const labelSpace = 22;
+    const cellPad = 4;
+
+    // Find a shared uniform scale so all 8 constellations keep their relative proportions
+    // while fitting cleanly inside their assigned non-overlapping cells.
+    let globalScale = Infinity;
+    const cellRects = PORTRAIT_CELLS.map(([x0, y0, x1, y1], idx) => {
+      const cx0 = safeLeft + x0 * availW;
+      const cx1 = safeLeft + x1 * availW;
+      const cy0 = safeTop + y0 * availH;
+      const cy1 = safeTop + y1 * availH;
+      const starW = Math.max(16, (cx1 - cx0) - cellPad * 2);
+      const starH = Math.max(16, (cy1 - cy0) - cellPad - labelSpace);
+      const shape = CONSTELLATION_SHAPES[idx];
+      const fitScale = Math.min(starW / shape.bw, starH / shape.bh);
+      if (fitScale < globalScale) globalScale = fitScale;
+      return { cx0, cx1, cy0, cy1, starTop: cy0 + cellPad, starBottom: cy1 - labelSpace };
+    });
+
+    constellationCoords = CONSTELLATIONS.map((_, idx) => {
+      const rect = cellRects[idx];
+      const shape = CONSTELLATION_SHAPES[idx];
+      const centerX = (rect.cx0 + rect.cx1) * 0.5;
+      const centerY = (rect.starTop + rect.starBottom) * 0.5;
+      return shape.offsets.map(([dx, dy]) => [
+        centerX + dx * globalScale,
+        centerY + dy * globalScale
+      ]);
+    });
+  }
+
+  function getConstellationParallax() {
+    return [
+      ((pointer.x / W) - 0.5) * -10,
+      ((pointer.y / H) - 0.5) * -6
+    ];
+  }
+
+  function getConstellationStarPos(cIdx, starIdx, withParallax = true) {
+    const group = constellationCoords[cIdx];
+    const base = group && group[starIdx]
+      ? group[starIdx]
+      : [CONSTELLATIONS[cIdx].stars[starIdx][0] * W, CONSTELLATIONS[cIdx].stars[starIdx][1] * waterY];
+    if (!withParallax) return [base[0], base[1]];
+    const [pxOff, pyOff] = getConstellationParallax();
+    return [base[0] + pxOff, base[1] + pyOff];
   }
 
   function resize() {
@@ -1833,6 +1952,9 @@
     canvas.style.height = H + 'px';
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     buildScene();
+    for (const s of soulSparks) {
+      s.trail.length = 0;
+    }
   }
 
   // =========================================================================
@@ -2091,20 +2213,16 @@
       }
 
       if (targetCIdx < CONSTELLATIONS.length) {
-        const c = CONSTELLATIONS[targetCIdx];
         const nextStarIdx = state.claimedCounts[targetCIdx];
         state.claimedCounts[targetCIdx]++;
 
-        const target = c.stars[nextStarIdx];
-        const tx = target[0] * W;
-        const ty = target[1] * waterY;
-        const midX = (m.x + tx) * 0.5 + (Math.random() - 0.5) * 140;
-        const midY = Math.min(m.y, ty) - 40 - Math.random() * 80;
         soulSparks.push({
-          sx: m.x, sy: m.y,
-          x: m.x, y: m.y,
-          cx: midX, cy: midY,
-          tx, ty,
+          sxNorm: m.x / W,
+          syNorm: m.y / H,
+          x: m.x,
+          y: m.y,
+          arcNormX: (Math.random() - 0.5) * 0.22,
+          arcNormY: Math.random(),
           hold: 0.16,
           t: 0,
           duration: 1.05 + Math.random() * 0.35,
@@ -2147,12 +2265,13 @@
       showWhisper(`✦ ${c.name} が夜空に浮かびました`, c.latin, 4800);
 
       // Gentle sparkles along every star of the completed constellation
-      c.stars.forEach(([nx, ny]) => {
-        const sx = nx * W;
-        const sy = ny * waterY;
+      c.stars.forEach((_, starIdx) => {
+        const [sx, sy] = getConstellationStarPos(cIdx, starIdx, true);
         ripples.push({
           x: sx,
           y: sy,
+          cIdx,
+          starIdx,
           r: 4,
           maxR: 46,
           life: 0,
@@ -2343,13 +2462,16 @@
       }
     }
 
-    // Update Soul Sparks floating up to Constellations
+    // Update Soul Sparks floating up to Constellations (tracks resize/rotation dynamically)
     for (let i = soulSparks.length - 1; i >= 0; i--) {
       const s = soulSparks[i];
+      const sx = s.sxNorm * W;
+      const sy = s.syNorm * H;
+      const [tx, ty] = getConstellationStarPos(s.cIdx, s.starIdx, true);
       if (s.hold > 0) {
         s.hold -= dt;
-        s.x = s.sx;
-        s.y = s.sy;
+        s.x = sx;
+        s.y = sy;
         continue;
       }
       s.t += dt / s.duration;
@@ -2357,20 +2479,24 @@
       // Smooth easeInOutCubic
       const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
       const inv = 1 - e;
-      const x = inv * inv * s.sx + 2 * inv * e * s.cx + e * e * s.tx;
-      const y = inv * inv * s.sy + 2 * inv * e * s.cy + e * e * s.ty;
+      const cx = (sx + tx) * 0.5 + s.arcNormX * Math.min(W, H);
+      const cy = Math.min(sy, ty) - (40 + s.arcNormY * 80);
+      const x = inv * inv * sx + 2 * inv * e * cx + e * e * tx;
+      const y = inv * inv * sy + 2 * inv * e * cy + e * e * ty;
       s.x = x;
       s.y = y;
       s.trail.push({ x, y });
       if (s.trail.length > 14) s.trail.shift();
 
       if (s.t >= 1) {
-        sound.playStarArrive(s.tx / W);
+        sound.playStarArrive(tx / W);
         onConstellationStarLit(s.cIdx);
-        // Delicate arrival bloom
+        // Delicate arrival bloom locked to the constellation star
         ripples.push({
-          x: s.tx,
-          y: s.ty,
+          x: tx,
+          y: ty,
+          cIdx: s.cIdx,
+          starIdx: s.starIdx,
           r: 2,
           maxR: 32,
           life: 0,
@@ -2422,6 +2548,11 @@
     // Update Ripples
     for (let i = ripples.length - 1; i >= 0; i--) {
       const r = ripples[i];
+      if (r.cIdx !== undefined && r.starIdx !== undefined) {
+        const [rx, ry] = getConstellationStarPos(r.cIdx, r.starIdx, true);
+        r.x = rx;
+        r.y = ry;
+      }
       if (r.delay && r.delay > 0) {
         r.delay -= dt;
         continue;
@@ -2617,9 +2748,8 @@
   }
 
   function drawConstellations() {
-    const pxOff = ((pointer.x / W) - 0.5) * -10;
-    const pyOff = ((pointer.y / H) - 0.5) * -6;
     const t = state.time;
+    const isPortrait = W < H;
 
     for (let cIdx = 0; cIdx < CONSTELLATIONS.length; cIdx++) {
       const c = CONSTELLATIONS[cIdx];
@@ -2627,7 +2757,7 @@
       const isCurrent = cIdx === state.constellationIdx && !state.allConstellationsDone;
       if (litCount === 0 && !isCurrent) continue;
 
-      const pts = c.stars.map(([nx, ny]) => [nx * W + pxOff, ny * waterY + pyOff]);
+      const pts = c.stars.map((_, starIdx) => getConstellationStarPos(cIdx, starIdx, true));
       const lineAlpha = state.constellationRevealAlpha[cIdx];
 
       // Draw faint guide dots for the active constellation so the sky subtly invites you
@@ -2661,10 +2791,11 @@
       // Draw lit constellation stars with warm flares
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      const flareBase = isPortrait && W < 440 ? 16 : 20;
       for (let i = 0; i < litCount; i++) {
         const [sx, sy] = pts[i];
         const pulse = 0.85 + 0.15 * Math.sin(t * 2.1 + cIdx + i * 1.3);
-        const flareSize = (20 + (i === 0 ? 6 : 0)) * pulse;
+        const flareSize = (flareBase + (i === 0 ? 5 : 0)) * pulse;
         ctx.globalAlpha = 0.88;
         ctx.drawImage(FLARES.wish, sx - flareSize / 2, sy - flareSize / 2, flareSize, flareSize);
       }
@@ -2678,11 +2809,13 @@
           if (sy > maxY) maxY = sy;
         }
         avgX /= pts.length;
+        const labelX = isPortrait ? clamp(avgX, 42, W - 42) : avgX;
+        const labelY = isPortrait ? maxY + 16 : maxY + 20;
         ctx.save();
         ctx.font = '11px "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = `rgba(220, 234, 255, ${0.32 * lineAlpha})`;
-        ctx.fillText(c.name, avgX, maxY + 20);
+        ctx.fillText(c.name, labelX, labelY);
         ctx.restore();
       }
     }
@@ -3327,6 +3460,7 @@
   });
 
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 120));
 
   // Restore saved sky mood if available
   try {
