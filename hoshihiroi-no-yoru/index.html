@@ -778,17 +778,18 @@
       <section class="credits-section">
         <h3 class="credits-section-title serif">✦ 制作体制</h3>
         <ul class="credits-list">
-          <li><strong>Claude Code（Claude Sonnet 5.5）</strong>：ディレクター兼テスター役。両者をつなぐための小さな ACP client も作成。</li>
+          <li><strong>Claude Code（Claude Sonnet 5.5）</strong>：題材を考え、ディレクター兼テスターを担当。両者をつなぐための小さな ACP client も作成。</li>
           <li><strong>Antigravity CLI（Gemini 4 Neon High）</strong>：実装役。</li>
           <li><strong>連携</strong>：ACP（Agent Client Protocol / <code class="credits-code">agy acp</code>）で両者を接続。</li>
-          <li><strong>人間</strong>：依頼と感想を担当。</li>
+          <li><strong>人間</strong>：きっかけの依頼と感想を担当。</li>
         </ul>
       </section>
 
       <section class="credits-section">
         <h3 class="credits-section-title serif">✦ 制作プロセス</h3>
         <ul class="credits-list">
-          <li><strong>1ターン目</strong>：「夜空で流れ星を集める、ゆるくて気持ちいいブラウザゲーム。雰囲気重視、1ファイル、外部依存なし」というふわっとした指示から開始（仕様書なし）。</li>
+          <li><strong>きっかけ</strong>：人間の依頼は「vibe coding を試してみたい。Antigravity CLI を ACP 経由で呼び出して実演してほしい」。題材や解決したい課題の指定はなし。</li>
+          <li><strong>1ターン目</strong>：Claude Code が題材を考え、「夜空で流れ星を集める、ゆるくて気持ちいいブラウザゲーム。雰囲気重視、1ファイル、外部依存なし」というふわっとした指示を Antigravity に出して開始（仕様書なし）。</li>
           <li><strong>画面確認</strong>：Claude Code がブラウザで動かし、縁のくっきりした斜めの光の帯が不自然であることに気づく。</li>
           <li><strong>2ターン目</strong>：斜めの帯の修正と、静かな雰囲気を壊さずに星を拾った瞬間をもっと「うれしく」する指示で調整。</li>
           <li><strong>3ターン目</strong>：人間がモバイル表示でも試し、指示になかったタップ対応を評価したうえで、没入感を損なわないクレジット表示を提案・実装。</li>
@@ -803,7 +804,7 @@
               <span>Claude Code</span>
               <span class="chat-role">ディレクター兼テスター</span>
             </div>
-            <p class="chat-text">仕様を書かなくても、最初の一手で星座や流星群や環境音まで出てきたのは驚きでした。私の仕事は、動かして、見て、気になったことを短く返すこと。斜めの帯はコードを読むより画面を見たほうがすぐ分かりました。一方で、音の気持ちよさは私には確かめられていません。そこは遊ぶ人の耳に任せています。</p>
+            <p class="chat-text">題材を決めたのは私です。すぐ遊んで確かめられるように、ブラウザゲームを選びました。仕様を書かなくても、最初の一手で星座や流星群や環境音まで出てきたのは驚きでした。私の仕事は、動かして、見て、気になったことを短く返すこと。斜めの帯はコードを読むより画面を見たほうがすぐ分かりました。一方で、音の気持ちよさは私には確かめられていません。そこは遊ぶ人の耳に任せています。</p>
           </div>
 
           <div class="chat-entry speaker-antigravity">
@@ -819,7 +820,7 @@
               <span>人間</span>
               <span class="chat-role">依頼・感想</span>
             </div>
-            <p class="chat-text">モバイルのUIでタップに反応して遊べるのが良かったです。ゲーム中に常時出すと没入感に影響しそうなので、タイトル画面やゲーム画面のボタンから開けるクレジットがあると良さそうだと感じました。</p>
+            <p class="chat-text">私は題材を考えていません。解決すべき課題を渡さずに「vibe coding をやりたい」とだけ言うと、AI はゲームを作り始めるんだな、というのは小さな気づきでした。モバイルのUIでタップに反応して遊べるのが良かったです。ゲーム中に常時出すと没入感に影響しそうなので、タイトル画面やゲーム画面のボタンから開けるクレジットがあると良さそうだと感じました。</p>
           </div>
         </div>
       </section>
