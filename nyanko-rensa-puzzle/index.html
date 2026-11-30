@@ -206,7 +206,7 @@
     }
     .gyro { margin-top: 9px; padding-top: 8px; border-top: 1px dashed #b9d5c7; }
     .gyro .round-actions { margin-top: 0; }
-    .gyro .round-actions.single { grid-template-columns: minmax(0, 1fr); margin-top: 5px; }
+    .gyro .round-actions.single { margin-top: 5px; }
     .secondary[aria-pressed="true"] { background: #ebac72; border-color: #cb824d; color: #3f2d1d; }
     .gyro-caution { margin: 7px 0 0; color: #8a4b14; font-size: .8125rem; font-weight: 750; }
     .gyro-note { margin: 5px 0 0; font-size: .8125rem; line-height: 1.35; font-weight: 700; white-space: pre-line; }
@@ -373,6 +373,7 @@
         </div>
         <div class="round-actions single">
           <button class="secondary" type="button" id="fx-toggle" aria-pressed="true">🔔 音・振動：ON</button>
+          <button class="secondary" type="button" id="flick-toggle" aria-pressed="true">⤵ 振って落とす：ON</button>
         </div>
         <div class="gauge" id="gauge" hidden><span class="gauge-dot" id="gauge-dot"></span></div>
         <p class="gyro-caution">⚠️ 周りに気をつけて遊ぼうね！</p>
@@ -383,7 +384,8 @@
             <li>左右に傾ける：ねこが移動（深く傾けるほど速いよ）</li>
             <li>画面と平行にクルッとひねる：回転</li>
             <li>手前に傾けたまま：少しずつ落ちる</li>
-            <li>手前にサッと振る：一気に落とす</li>
+            <li>手前にサッと振る：一気に落とす（誤爆が気になったら「振って落とす」をOFFに）</li>
+            <li>ひねっている間は、ほかの動きを止めて誤爆を防ぐよ</li>
             <li>スタート／再開したときの持ち方が基準になるよ。ずれたら「基準をリセット」</li>
           </ul>
           <label>感度 <span aria-hidden="true">低</span><input type="range" id="gyro-sens" min="1" max="5" step="1" value="3"><span aria-hidden="true">高</span></label>
@@ -860,7 +862,7 @@
       x: 0, y: 0, x0: 0, y0: 0,
       lastMove: 0, moveArmed: true, softArmed: true, lastSoft: 0,
       lastTwist: 0, lastFlick: 0, rotArmed: true,
-      graceUntil: 0, needNeutral: true
+      graceUntil: 0, needNeutral: true, lockUntil: 0, flickOn: true
     };
 
     try {
@@ -868,6 +870,11 @@
       if (savedSens >= 1 && savedSens <= 5) gyroSens.value = String(savedSens);
     } catch {
       // Sensitivity just resets when storage is blocked.
+    }
+    try {
+      if (localStorage.getItem('nekomintflick') === 'off') gyro.flickOn = false;
+    } catch {
+      // Defaults to on when storage is blocked.
     }
     gyroSens.addEventListener('change', () => {
       try { localStorage.setItem(SENS_KEY, gyroSens.value); } catch { /* ignore */ }
@@ -930,11 +937,15 @@
       const k = kScale();
       const twist = Math.abs(rate.alpha);
       const pull = pullRate(rate);
+      // ひねっている間(とその直後)は、手首の動きで他のセンサー値が乱れるので他の動作を止める
+      if (twist > 80 * k) gyro.lockUntil = Math.max(gyro.lockUntil, now + 500);
       if (twist > 240 * k && twist > Math.abs(pull) && now - gyro.lastTwist > 450) {
         gyro.lastTwist = now;
+        gyro.lockUntil = now + 600; // 手を戻す動きでの誤爆も防ぐ
         rotate();
-      } else if (pull > 320 * k && pull > twist * 1.3 && now - gyro.lastFlick > 900) {
+      } else if (gyro.flickOn && pull > 420 * k && pull > twist * 2.5 && now >= gyro.lockUntil && now - gyro.lastFlick > 900) {
         gyro.lastFlick = now;
+        gyro.lockUntil = now + 600;
         drop();
       }
     }
@@ -956,6 +967,14 @@
         gyro.softArmed = false; // 次のねこが出た直後に勝手に落ちないように
         gyro.needNeutral = true; // 傾きが中立に戻るまで、次のねこは動かさない
         gyro.moveArmed = true;
+        gyro.rotArmed = false;
+        return;
+      }
+
+      if (now < gyro.lockUntil) {
+        // ひねり中は傾きの値も乱れる。戻るまで、左右移動・ソフトドロップを再開しない
+        gyro.softArmed = false;
+        gyro.needNeutral = true;
         gyro.rotArmed = false;
         return;
       }
@@ -1101,6 +1120,17 @@
       }
     });
     renderFxToggle();
+    const flickToggle = find('flick-toggle');
+    const renderFlickToggle = () => {
+      flickToggle.textContent = `⤵ 振って落とす：${gyro.flickOn ? 'ON' : 'OFF'}`;
+      flickToggle.setAttribute('aria-pressed', String(gyro.flickOn));
+    };
+    flickToggle.addEventListener('click', () => {
+      gyro.flickOn = !gyro.flickOn;
+      try { localStorage.setItem('nekomintflick', gyro.flickOn ? 'on' : 'off'); } catch { /* ignore */ }
+      renderFlickToggle();
+    });
+    renderFlickToggle();
     const onScreenTurn = () => { gyro.first = true; };
     window.addEventListener('orientationchange', onScreenTurn);
     if (screen.orientation) screen.orientation.addEventListener('change', onScreenTurn);
