@@ -84,6 +84,17 @@
     .cell.active { background: #d4edda; }
     .cell.ghost { background: #e5f3e8; }
     .cell.ghost .cat { opacity: .32; }
+    .cell.landed .cat { animation: cat-land 320ms ease-out; }
+    @keyframes cat-land {
+      0% { transform: scale(1.16, .78); }
+      45% { transform: scale(.94, 1.08); }
+      100% { transform: none; }
+    }
+    .board.thud { animation: board-thud 180ms ease-out; }
+    @keyframes board-thud {
+      30% { transform: translateY(2px); }
+      65% { transform: translateY(-1px); }
+    }
     .cell.pop { background: #ffe3a0; }
     .cell.pop .cat { animation: cat-pop 350ms ease-in forwards; }
     @keyframes cat-pop {
@@ -195,6 +206,7 @@
     }
     .gyro { margin-top: 9px; padding-top: 8px; border-top: 1px dashed #b9d5c7; }
     .gyro .round-actions { margin-top: 0; }
+    .gyro .round-actions.single { grid-template-columns: minmax(0, 1fr); margin-top: 5px; }
     .secondary[aria-pressed="true"] { background: #ebac72; border-color: #cb824d; color: #3f2d1d; }
     .gyro-caution { margin: 7px 0 0; color: #8a4b14; font-size: .8125rem; font-weight: 750; }
     .gyro-note { margin: 5px 0 0; font-size: .8125rem; line-height: 1.35; font-weight: 700; white-space: pre-line; }
@@ -359,6 +371,9 @@
           <button class="secondary" type="button" id="gyro-toggle" aria-pressed="false">📱 ジャイロ操作：OFF</button>
           <button class="secondary" type="button" id="gyro-cal" disabled="">基準をリセット</button>
         </div>
+        <div class="round-actions single">
+          <button class="secondary" type="button" id="fx-toggle" aria-pressed="true">🔔 音・振動：ON</button>
+        </div>
         <div class="gauge" id="gauge" hidden><span class="gauge-dot" id="gauge-dot"></span></div>
         <p class="gyro-caution">⚠️ 周りに気をつけて遊ぼうね！</p>
         <p class="gyro-note" id="gyro-note" role="status" hidden></p>
@@ -447,6 +462,78 @@
     let maxChain = 0;
     let level = 1;
 
+    // ---- 確定のフィードバック(音・振動・盤面の揺れ) ----
+    const FX_KEY = 'nekomintfx';
+    const boardEl = field.parentElement;
+    let fxOn = true;
+    let audioCtx = null;
+    try {
+      if (localStorage.getItem(FX_KEY) === 'off') fxOn = false;
+    } catch {
+      // Defaults to on when storage is blocked.
+    }
+
+    function ensureAudio() {
+      if (!fxOn) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx && Ctx) audioCtx = new Ctx();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      } catch {
+        audioCtx = null;
+      }
+    }
+
+    function tone(from, to, seconds, type, volume) {
+      if (!audioCtx) return;
+      try {
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(from, t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + seconds);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(volume, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + seconds + 0.02);
+      } catch {
+        // Sound is optional.
+      }
+    }
+
+    function vibrate(pattern) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(pattern);
+      } catch {
+        // Not supported (e.g. iOS) or blocked.
+      }
+    }
+
+    function thud() {
+      boardEl.classList.remove('thud');
+      void boardEl.offsetWidth;
+      boardEl.classList.add('thud');
+    }
+
+    function fx(kind, chain = 1) {
+      if (kind === 'land' || kind === 'hard') thud();
+      if (!fxOn) return;
+      if (kind === 'land') {
+        tone(260, 150, 0.12, 'sine', 0.05);
+        vibrate(15);
+      } else if (kind === 'hard') {
+        tone(200, 90, 0.16, 'sine', 0.07);
+        vibrate(30);
+      } else if (kind === 'clear') {
+        const base = 420 * Math.pow(1.12, Math.min(chain, 8) - 1);
+        tone(base, base * 1.5, 0.18, 'triangle', 0.05);
+        vibrate([20, 30, 20]);
+      }
+    }
+
     function loadBest() {
       try {
         const saved = Number(localStorage.getItem(BEST_KEY));
@@ -484,7 +571,7 @@
       return landing;
     }
 
-    function renderBoard(flashing = []) {
+    function renderBoard(flashing = [], landed = []) {
       const visible = board.slice();
       const states = Array(board.length).fill('');
       if (piece) {
@@ -502,6 +589,7 @@
           states[index] = ' active';
         }
       }
+      for (const index of landed) states[index] += ' landed';
       for (const index of flashing) states[index] = ' pop';
       tiles.forEach((tile, index) => {
         const cat = visible[index];
@@ -556,9 +644,10 @@
       }
     }
 
-    function scheduleFall() {
+    function scheduleFall(first = false) {
       clearTimeout(timer);
-      timer = setTimeout(stepDown, Math.max(250, 1000 - (level - 1) * 90));
+      const interval = Math.max(250, 1000 - (level - 1) * 90);
+      timer = setTimeout(stepDown, first ? interval * 1.5 : interval);
     }
 
     function spawn() {
@@ -574,7 +663,8 @@
         next = makePair();
         setPhase('playing');
         if (document.hidden) pause();
-        else scheduleFall();
+        else scheduleFall(true);
+        gyro.graceUntil = performance.now() + 500;
       }
       renderNext();
       renderBoard();
@@ -633,7 +723,8 @@
     function resolveMatches(chain = 1) {
       const matched = matchGroups();
       if (!matched.length) {
-        spawn();
+        // 確定したことが分かるよう、次のねこが出るまで少し間を置く
+        timer = setTimeout(spawn, chain === 1 ? 450 : 250);
         return;
       }
 
@@ -654,6 +745,7 @@
         : `✨ ${chain}連鎖！ ＋${points}点`;
       renderScore();
       renderBoard(matched);
+      fx('clear', chain);
       timer = setTimeout(() => {
         for (const index of matched) board[index] = EMPTY;
         settleBoard();
@@ -662,12 +754,20 @@
       }, 350);
     }
 
-    function lockPiece() {
+    function lockPiece(hard = false) {
       clearTimeout(timer);
+      const before = board.slice();
       for (const [x, y, cat] of pieceCells(piece)) board[cellIndex(x, y)] = cat;
       piece = null;
       settleBoard();
+      const landed = [];
+      board.forEach((cat, index) => {
+        if (cat !== EMPTY && before[index] === EMPTY) landed.push(index);
+      });
       setPhase('clearing');
+      status.textContent = '🐾 ぽとん';
+      renderBoard([], landed);
+      fx(hard ? 'hard' : 'land');
       resolveMatches();
     }
 
@@ -699,7 +799,7 @@
     function drop() {
       if (phase !== 'playing') return;
       piece = landingPosition();
-      lockPiece();
+      lockPiece(true);
     }
 
     function pause() {
@@ -759,7 +859,8 @@
       on: false, got: false, first: true, hasRate: false, t0: 0, raf: 0,
       x: 0, y: 0, x0: 0, y0: 0,
       lastMove: 0, moveArmed: true, softArmed: true, lastSoft: 0,
-      lastTwist: 0, lastFlick: 0, rotArmed: true
+      lastTwist: 0, lastFlick: 0, rotArmed: true,
+      graceUntil: 0, needNeutral: true
     };
 
     try {
@@ -825,6 +926,7 @@
       gyro.hasRate = true;
       if (phase !== 'playing') return;
       const now = performance.now();
+      if (now < gyro.graceUntil) return; // 次のねこが出た直後の余韻は無視
       const k = kScale();
       const twist = Math.abs(rate.alpha);
       const pull = pullRate(rate);
@@ -852,6 +954,7 @@
 
       if (phase !== 'playing') {
         gyro.softArmed = false; // 次のねこが出た直後に勝手に落ちないように
+        gyro.needNeutral = true; // 傾きが中立に戻るまで、次のねこは動かさない
         gyro.moveArmed = true;
         gyro.rotArmed = false;
         return;
@@ -859,8 +962,11 @@
 
       // 左右: 傾けた瞬間に1歩、傾けっぱなしなら角度に応じた速さで連続移動
       const ax = Math.abs(dx);
-      if (ax < dead * 0.6) gyro.moveArmed = true;
-      if (ax >= dead) {
+      if (ax < dead * 0.6) {
+        gyro.moveArmed = true;
+        gyro.needNeutral = false;
+      }
+      if (!gyro.needNeutral && ax >= dead) {
         const ratio = Math.min(1, (ax - dead) / (max - dead));
         const interval = 320 - 230 * ratio;
         if (gyro.moveArmed) {
@@ -875,7 +981,7 @@
 
       // 手前に傾けたまま: ソフトドロップ
       if (dy < soft * 0.6) gyro.softArmed = true;
-      if (dy >= soft && gyro.softArmed && now - gyro.lastSoft >= 80) {
+      if (dy >= soft && gyro.softArmed && now >= gyro.graceUntil && now - gyro.lastSoft >= 80) {
         gyro.lastSoft = now;
         stepDown();
       }
@@ -884,7 +990,7 @@
       if (!gyro.hasRate && now - gyro.t0 > 1500) {
         const away = -dy;
         if (away < soft * 0.6) gyro.rotArmed = true;
-        if (away >= soft && gyro.rotArmed) {
+        if (away >= soft && gyro.rotArmed && now >= gyro.graceUntil) {
           gyro.rotArmed = false;
           rotate();
         }
@@ -951,7 +1057,7 @@
           return;
         }
       }
-      Object.assign(gyro, { on: true, got: false, first: true, hasRate: false, t0: performance.now(), softArmed: false, moveArmed: true, rotArmed: false });
+      Object.assign(gyro, { on: true, got: false, first: true, hasRate: false, t0: performance.now(), softArmed: false, moveArmed: true, rotArmed: false, needNeutral: true });
       window.addEventListener('deviceorientation', onOrient);
       window.addEventListener('devicemotion', onMotion);
       gyro.raf = requestAnimationFrame(gyroTick);
@@ -978,6 +1084,23 @@
     });
     play.addEventListener('click', calibrateGyro);
     restartButton.addEventListener('click', calibrateGyro);
+    play.addEventListener('click', ensureAudio);
+    restartButton.addEventListener('click', ensureAudio);
+    const fxToggle = find('fx-toggle');
+    const renderFxToggle = () => {
+      fxToggle.textContent = `🔔 音・振動：${fxOn ? 'ON' : 'OFF'}`;
+      fxToggle.setAttribute('aria-pressed', String(fxOn));
+    };
+    fxToggle.addEventListener('click', () => {
+      fxOn = !fxOn;
+      try { localStorage.setItem(FX_KEY, fxOn ? 'on' : 'off'); } catch { /* ignore */ }
+      renderFxToggle();
+      if (fxOn) {
+        ensureAudio();
+        fx('land');
+      }
+    });
+    renderFxToggle();
     const onScreenTurn = () => { gyro.first = true; };
     window.addEventListener('orientationchange', onScreenTurn);
     if (screen.orientation) screen.orientation.addEventListener('change', onScreenTurn);
