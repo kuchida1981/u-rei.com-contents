@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="同じ柄のねこを上下左右に4匹つなげて消す、落ちもの連鎖パズル。">
+  <meta name="theme-color" content="#e3f2e8">
+  <title>にゃんこ連鎖パズル</title>
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://contents.u-rei.com/nyanko-rensa-puzzle/">
+  <meta property="og:title" content="にゃんこ連鎖パズル">
+  <meta property="og:description" content="同じ柄のねこを上下左右に4匹つなげて消す、落ちもの連鎖パズル。">
+  <meta property="og:image" content="https://contents.u-rei.com/nyanko-rensa-puzzle/ogp.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="パステル調の盤面と可愛い猫たちのイラストに「にゃんこ連鎖パズル」のタイトル">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #254b3e;
+      background: #e3f2e8;
+      --tile: clamp(20px, min(calc((100vw - 174px) / 6), calc((100svh - 330px) / 12)), 44px);
+    }
+    @media (max-height: 620px) {
+      :root { --tile: clamp(20px, min(calc((100vw - 174px) / 6), calc((100svh - 382px) / 12)), 44px); }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      padding: 10px;
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at 50% 0%, #fff2db 0%, transparent 55%), #e3f2e8;
+    }
+    main {
+      width: min(100%, 464px);
+      padding: 12px clamp(9px, 3vw, 18px);
+      text-align: center;
+      background: linear-gradient(145deg, #fff4e4, #e2f4e9 58%, #d7eee3);
+      border: 1px solid #fbfff9;
+      border-radius: 24px;
+      box-shadow: 0 8px 36px #33604b1f;
+    }
+    h1 {
+      margin: 0 0 9px;
+      color: #254e3e;
+      font-size: clamp(21px, 6vw, 30px);
+      font-weight: 850;
+      line-height: 1.23;
+    }
+    .game { width: fit-content; max-width: 100%; margin-inline: auto; }
+    .layout { display: flex; align-items: stretch; gap: 9px; }
+    .board {
+      position: relative;
+      flex: none;
+      border: 1px solid #91b7a5;
+      border-radius: 15px;
+      overflow: hidden;
+      background: #a8c9b8;
+      box-shadow: inset 0 2px 4px #3f75592e;
+    }
+    #field {
+      display: grid;
+      grid-template-columns: repeat(6, var(--tile));
+      grid-auto-rows: var(--tile);
+      gap: 2px;
+      padding: 6px;
+      touch-action: manipulation;
+    }
+    #field:focus { outline: none; }
+    #field:focus-visible { outline: 3px solid #976018; outline-offset: -4px; }
+    .cell {
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      background: #f5fbf3;
+      border-radius: 5px;
+    }
+    .cat { display: block; width: 100%; height: 100%; pointer-events: none; }
+    .cell.active { background: #d4edda; }
+    .cell.ghost { background: #e5f3e8; }
+    .cell.ghost .cat { opacity: .32; }
+    .cell.pop { background: #ffe3a0; }
+    .cell.pop .cat { animation: cat-pop 350ms ease-in forwards; }
+    @keyframes cat-pop {
+      40% { transform: scale(1.14); }
+      100% { opacity: .2; transform: scale(.65); }
+    }
+    .sidebar {
+      width: clamp(84px, 24vw, 108px);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .panel {
+      flex: 1;
+      display: grid;
+      align-content: center;
+      gap: 1px;
+      min-width: 0;
+      padding: 4px 2px;
+      border: 1px solid #b9d5c7;
+      border-radius: 11px;
+      background: #f7fcf4;
+    }
+    .panel-score { background: #ffedcf; border-color: #e8c79c; }
+    .label { color: #426253; font-size: .8125rem; font-weight: 700; }
+    .number {
+      font-size: clamp(17px, 4.8vw, 25px);
+      font-weight: 850;
+      line-height: 1.12;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .next { width: clamp(23px, calc(var(--tile) * .8), 34px); aspect-ratio: 1; margin-inline: auto; }
+    .next-pair { display: grid; justify-content: center; }
+    .next-pair:empty { display: none; }
+    .status {
+      margin: 5px 0;
+      min-height: 27px;
+      display: grid;
+      place-items: center;
+      font-size: .875rem;
+      font-weight: 700;
+    }
+    .controls, .round-actions { display: grid; gap: 5px; }
+    .controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .round-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 5px; }
+    button {
+      border: 0;
+      border-radius: 11px;
+      padding: 5px 2px;
+      font: inherit;
+      font-weight: 750;
+      line-height: 1.18;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    button:focus-visible { outline: 3px solid #8a551e; outline-offset: 2px; }
+    button:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+    button:disabled { cursor: default; }
+    .control {
+      min-height: 52px;
+      color: #fff;
+      background: #386d55;
+      box-shadow: inset 0 -3px #28533f;
+      font-size: .875rem;
+    }
+    .control:disabled { color: #365a4b; background: #c4dccf; box-shadow: none; }
+    .control-icon { display: block; font-size: 1.25rem; line-height: 1; margin-bottom: 3px; }
+    .secondary {
+      min-height: 44px;
+      background: #f2e0c6;
+      border: 1px solid #e3c8a5;
+      color: #573d2b;
+      font-size: .875rem;
+    }
+    .secondary:disabled { opacity: .65; }
+    .rule { margin: 7px auto 0; font-size: .8125rem; line-height: 1.35; }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      align-content: center;
+      padding: 8px;
+      background: #d0e6d6bd;
+    }
+    .overlay-card {
+      display: grid;
+      justify-items: center;
+      gap: 9px;
+      padding: 12px 7px;
+      border: 1px solid #fffdf5;
+      border-radius: 15px;
+      background: #fff5e4;
+      box-shadow: 0 5px 15px #315b422e;
+    }
+    .mascots { display: flex; justify-content: center; width: 100%; }
+    .mascots .cat { width: min(30%, 48px); aspect-ratio: 1; height: auto; }
+    .overlay-title { margin: 0; font-size: clamp(16px, 5vw, 23px); font-weight: 850; }
+    .overlay-detail { margin: 0; font-size: .875rem; }
+    .primary {
+      min-height: 46px;
+      width: min(100%, 164px);
+      padding-inline: 4px;
+      background: #ebac72;
+      color: #3f2d1d;
+      box-shadow: inset 0 -3px #cb824d;
+    }
+    .gyro { margin-top: 9px; padding-top: 8px; border-top: 1px dashed #b9d5c7; }
+    .gyro .round-actions { margin-top: 0; }
+    .secondary[aria-pressed="true"] { background: #ebac72; border-color: #cb824d; color: #3f2d1d; }
+    .gyro-caution { margin: 7px 0 0; color: #8a4b14; font-size: .8125rem; font-weight: 750; }
+    .gyro-note { margin: 5px 0 0; font-size: .8125rem; line-height: 1.35; font-weight: 700; white-space: pre-line; }
+    .gauge {
+      position: relative;
+      width: min(100%, 260px);
+      height: 8px;
+      margin: 10px auto 2px;
+      border-radius: 4px;
+      background: #cfe5d7;
+    }
+    .gauge::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: -3px;
+      width: 2px;
+      height: 14px;
+      margin-left: -1px;
+      background: #91b7a5;
+    }
+    .gauge-dot {
+      position: absolute;
+      top: -3px;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      margin-left: -7px;
+      border-radius: 50%;
+      background: #386d55;
+    }
+    .gauge-dot.soft { background: #cb824d; }
+    .gyro-help { margin-top: 6px; font-size: .8125rem; line-height: 1.45; text-align: left; }
+    .gyro-help summary { cursor: pointer; text-align: center; font-weight: 700; }
+    .gyro-help ul { margin: 5px 0 0; padding-left: 1.3em; }
+    .gyro-help label { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-weight: 700; }
+    .gyro-help input[type="range"] { flex: 1; min-width: 0; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg id="cat-art" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="cat-0" viewBox="0 0 60 60">
+        <path d="M8 28 L7 6 Q7 3 11 5 L24 15 Q30 13 36 15 L49 5 Q53 3 53 8 L52 28 Q60 52 30 55 Q0 52 8 28Z" fill="#eda95d" stroke="#a86331" stroke-width="1.6"></path>
+        <path d="M11 11 L12 23 L21 17Z M49 11 L48 23 L39 17Z" fill="#efa5a7"></path>
+        <ellipse cx="30" cy="41" rx="16" ry="11" fill="#fff0d7" opacity=".8"></ellipse>
+        <path d="M24 16 L27 24 M30 15 V24 M36 16 L33 24 M9 29 L16 32 M51 29 L44 32" stroke="#a86331" stroke-width="3" stroke-linecap="round"></path>
+        <ellipse cx="20" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <ellipse cx="40" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <circle cx="21" cy="30" r="1" fill="white"></circle>
+        <circle cx="41" cy="30" r="1" fill="white"></circle>
+        <ellipse cx="13" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <ellipse cx="47" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <path d="M27 38 Q30 36 33 38 L30 41Z" fill="#b9777b"></path>
+        <path d="M30 41 Q26 47 23 42 M30 41 Q34 47 37 42" fill="none" stroke="#76534c" stroke-width="1.6"></path>
+      </symbol><symbol id="cat-1" viewBox="0 0 60 60">
+        <path d="M8 28 L7 6 Q7 3 11 5 L24 15 Q30 13 36 15 L49 5 Q53 3 53 8 L52 28 Q60 52 30 55 Q0 52 8 28Z" fill="#a8b1c7" stroke="#626e8a" stroke-width="1.6"></path>
+        <path d="M11 11 L12 23 L21 17Z M49 11 L48 23 L39 17Z" fill="#efa5a7"></path>
+        <ellipse cx="30" cy="41" rx="16" ry="11" fill="#edf0f8" opacity=".8"></ellipse>
+        <path d="M24 16 L27 24 M30 15 V24 M36 16 L33 24 M9 29 L16 32 M51 29 L44 32" stroke="#626e8a" stroke-width="3" stroke-linecap="round"></path>
+        <ellipse cx="20" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <ellipse cx="40" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <circle cx="21" cy="30" r="1" fill="white"></circle>
+        <circle cx="41" cy="30" r="1" fill="white"></circle>
+        <ellipse cx="13" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <ellipse cx="47" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <path d="M27 38 Q30 36 33 38 L30 41Z" fill="#b9777b"></path>
+        <path d="M30 41 Q26 47 23 42 M30 41 Q34 47 37 42" fill="none" stroke="#76534c" stroke-width="1.6"></path>
+      </symbol><symbol id="cat-2" viewBox="0 0 60 60">
+        <path d="M8 28 L7 6 Q7 3 11 5 L24 15 Q30 13 36 15 L49 5 Q53 3 53 8 L52 28 Q60 52 30 55 Q0 52 8 28Z" fill="#fffdf7" stroke="#c2b7a5" stroke-width="1.6"></path>
+        <path d="M11 11 L12 23 L21 17Z M49 11 L48 23 L39 17Z" fill="#efa5a7"></path>
+        <ellipse cx="30" cy="41" rx="16" ry="11" fill="#fff" opacity=".8"></ellipse>
+        
+        <ellipse cx="20" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <ellipse cx="40" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <circle cx="21" cy="30" r="1" fill="white"></circle>
+        <circle cx="41" cy="30" r="1" fill="white"></circle>
+        <ellipse cx="13" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <ellipse cx="47" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <path d="M27 38 Q30 36 33 38 L30 41Z" fill="#b9777b"></path>
+        <path d="M30 41 Q26 47 23 42 M30 41 Q34 47 37 42" fill="none" stroke="#76534c" stroke-width="1.6"></path>
+      </symbol><symbol id="cat-3" viewBox="0 0 60 60">
+        <path d="M8 28 L7 6 Q7 3 11 5 L24 15 Q30 13 36 15 L49 5 Q53 3 53 8 L52 28 Q60 52 30 55 Q0 52 8 28Z" fill="#47434e" stroke="#29262f" stroke-width="1.6"></path>
+        <path d="M11 11 L12 23 L21 17Z M49 11 L48 23 L39 17Z" fill="#efa5a7"></path>
+        <ellipse cx="30" cy="41" rx="16" ry="11" fill="#817988" opacity=".8"></ellipse>
+        
+        <ellipse cx="20" cy="32" rx="3" ry="4.5" fill="#ffdf85"></ellipse>
+        <ellipse cx="40" cy="32" rx="3" ry="4.5" fill="#ffdf85"></ellipse>
+        <circle cx="21" cy="30" r="1" fill="white"></circle>
+        <circle cx="41" cy="30" r="1" fill="white"></circle>
+        <ellipse cx="13" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <ellipse cx="47" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <path d="M27 38 Q30 36 33 38 L30 41Z" fill="#b9777b"></path>
+        <path d="M30 41 Q26 47 23 42 M30 41 Q34 47 37 42" fill="none" stroke="#76534c" stroke-width="1.6"></path>
+      </symbol><symbol id="cat-4" viewBox="0 0 60 60">
+        <path d="M8 28 L7 6 Q7 3 11 5 L24 15 Q30 13 36 15 L49 5 Q53 3 53 8 L52 28 Q60 52 30 55 Q0 52 8 28Z" fill="#f5dfbd" stroke="#a87142" stroke-width="1.6"></path>
+        <path d="M11 11 L12 23 L21 17Z M49 11 L48 23 L39 17Z" fill="#efa5a7"></path>
+        <ellipse cx="30" cy="41" rx="16" ry="11" fill="#fff7e8" opacity=".8"></ellipse>
+        <path d="M8 8 L24 16 Q27 30 10 34 Q4 24 8 8Z" fill="#cb8c50"></path><path d="M39 16 L51 7 L53 28 Q44 33 39 16Z" fill="#65564e"></path>
+        <ellipse cx="20" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <ellipse cx="40" cy="32" rx="3" ry="4.5" fill="#44372f"></ellipse>
+        <circle cx="21" cy="30" r="1" fill="white"></circle>
+        <circle cx="41" cy="30" r="1" fill="white"></circle>
+        <ellipse cx="13" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <ellipse cx="47" cy="39" rx="4" ry="2" fill="#ee999a"></ellipse>
+        <path d="M27 38 Q30 36 33 38 L30 41Z" fill="#b9777b"></path>
+        <path d="M30 41 Q26 47 23 42 M30 41 Q34 47 37 42" fill="none" stroke="#76534c" stroke-width="1.6"></path>
+      </symbol></svg>
+  <main>
+    <h1>にゃんこ連鎖パズル</h1>
+    <div class="game">
+      <div class="layout">
+        <div class="board">
+          <div id="field" role="img" aria-label="6列12段のパズル盤" tabindex="-1"></div>
+          <div class="overlay" id="overlay">
+            <div class="overlay-card">
+              <div class="mascots" id="mascots" aria-hidden="true"><svg class="cat" viewBox="0 0 60 60" aria-hidden="true" focusable="false"><use href="#cat-2"></use></svg><svg class="cat" viewBox="0 0 60 60" aria-hidden="true" focusable="false"><use href="#cat-0"></use></svg><svg class="cat" viewBox="0 0 60 60" aria-hidden="true" focusable="false"><use href="#cat-4"></use></svg></div>
+              <h2 class="overlay-title" id="overlay-title">ねこをつなげよう</h2>
+              <p class="overlay-detail" id="overlay-detail" hidden=""></p>
+              <button class="primary" type="button" id="play">スタート</button>
+            </div>
+          </div>
+        </div>
+        <aside class="sidebar" aria-label="ゲームの記録">
+          <div class="panel panel-score">
+            <span class="label">スコア</span>
+            <span class="number" id="score">0</span>
+          </div>
+          <div class="panel">
+            <span class="label">次のねこ</span>
+            <div class="next-pair" id="next"></div>
+          </div>
+          <div class="panel">
+            <span class="label">最大連鎖</span>
+            <span class="number" id="chain">0</span>
+          </div>
+          <div class="panel">
+            <span class="label">ベスト</span>
+            <span class="number" id="best">0</span>
+          </div>
+          <div class="panel">
+            <span class="label">レベル</span>
+            <span class="number" id="level">1</span>
+          </div>
+        </aside>
+      </div>
+      <p class="status" role="status" id="status">ねこは2匹ずつ落ちてくるよ</p>
+      <div class="controls" role="group" aria-label="ねこを動かす">
+        <button class="control" type="button" id="left" disabled=""><span class="control-icon" aria-hidden="true">←</span>左へ</button>
+        <button class="control" type="button" id="rotate" disabled=""><span class="control-icon" aria-hidden="true">↻</span>回転</button>
+        <button class="control" type="button" id="right" disabled=""><span class="control-icon" aria-hidden="true">→</span>右へ</button>
+        <button class="control" type="button" id="drop" disabled=""><span class="control-icon" aria-hidden="true">↓</span>落とす</button>
+      </div>
+      <div class="round-actions">
+        <button class="secondary" type="button" id="pause" disabled="">一時停止</button>
+        <button class="secondary" type="button" id="restart" disabled="">リスタート</button>
+      </div>
+      <p class="rule">同じ柄のねこが上下左右に4匹以上つながると消えるよ！</p>
+      <section class="gyro" aria-label="ジャイロ操作">
+        <div class="round-actions">
+          <button class="secondary" type="button" id="gyro-toggle" aria-pressed="false">📱 ジャイロ操作：OFF</button>
+          <button class="secondary" type="button" id="gyro-cal" disabled="">基準をリセット</button>
+        </div>
+        <div class="gauge" id="gauge" hidden><span class="gauge-dot" id="gauge-dot"></span></div>
+        <p class="gyro-caution">⚠️ 周りに気をつけて遊ぼうね！</p>
+        <p class="gyro-note" id="gyro-note" role="status" hidden></p>
+        <details class="gyro-help">
+          <summary>操作のしかた・感度</summary>
+          <ul>
+            <li>左右に傾ける：ねこが移動（深く傾けるほど速いよ）</li>
+            <li>画面と平行にクルッとひねる：回転</li>
+            <li>手前に傾けたまま：少しずつ落ちる</li>
+            <li>手前にサッと振る：一気に落とす</li>
+            <li>スタート／再開したときの持ち方が基準になるよ。ずれたら「基準をリセット」</li>
+          </ul>
+          <label>感度 <span aria-hidden="true">低</span><input type="range" id="gyro-sens" min="1" max="5" step="1" value="3"><span aria-hidden="true">高</span></label>
+        </details>
+      </section>
+    </div>
+  </main>
+  <script>
+    const WIDTH = 6;
+    const HEIGHT = 12;
+    const EMPTY = -1;
+    const DIRECTIONS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const ROTATION_KICKS = [[0, 0], [-1, 0], [1, 0], [0, -1]];
+    const BEST_KEY = 'nekomintbest';
+    const cats = [
+      { name: '茶トラ', face: '#eda95d', outline: '#a86331', chin: '#fff0d7', striped: true },
+      { name: 'サバトラ', face: '#a8b1c7', outline: '#626e8a', chin: '#edf0f8', striped: true },
+      { name: '白猫', face: '#fffdf7', outline: '#c2b7a5', chin: '#fff' },
+      { name: '黒猫', face: '#47434e', outline: '#29262f', chin: '#817988', eyes: '#ffdf85' },
+      { name: '三毛猫', face: '#f5dfbd', outline: '#a87142', chin: '#fff7e8', patched: true }
+    ];
+    const find = (id) => document.getElementById(id);
+    const field = find('field');
+    const play = find('play');
+    const overlay = find('overlay');
+    const nextDisplay = find('next');
+    const status = find('status');
+    const controls = ['left', 'rotate', 'right', 'drop'].map(find);
+    const scoreDisplay = find('score');
+    const chainDisplay = find('chain');
+    const bestDisplay = find('best');
+    const levelDisplay = find('level');
+    const pauseButton = find('pause');
+    const restartButton = find('restart');
+    const overlayTitle = find('overlay-title');
+    const overlayDetail = find('overlay-detail');
+
+    find('cat-art').innerHTML = cats.map(({ face, outline, chin, striped, patched, eyes = '#44372f' }, index) => {
+      const stripes = striped ? `<path d="M24 16 L27 24 M30 15 V24 M36 16 L33 24 M9 29 L16 32 M51 29 L44 32" stroke="${outline}" stroke-width="3" stroke-linecap="round"/>` : '';
+      const patches = patched ? '<path d="M8 8 L24 16 Q27 30 10 34 Q4 24 8 8Z" fill="#cb8c50"/><path d="M39 16 L51 7 L53 28 Q44 33 39 16Z" fill="#65564e"/>' : '';
+      return `<symbol id="cat-${index}" viewBox="0 0 60 60">
+        <path d="M8 28 L7 6 Q7 3 11 5 L24 15 Q30 13 36 15 L49 5 Q53 3 53 8 L52 28 Q60 52 30 55 Q0 52 8 28Z" fill="${face}" stroke="${outline}" stroke-width="1.6"/>
+        <path d="M11 11 L12 23 L21 17Z M49 11 L48 23 L39 17Z" fill="#efa5a7"/>
+        <ellipse cx="30" cy="41" rx="16" ry="11" fill="${chin}" opacity=".8"/>
+        ${stripes}${patches}
+        <ellipse cx="20" cy="32" rx="3" ry="4.5" fill="${eyes}"/>
+        <ellipse cx="40" cy="32" rx="3" ry="4.5" fill="${eyes}"/>
+        <circle cx="21" cy="30" r="1" fill="white"/>
+        <circle cx="41" cy="30" r="1" fill="white"/>
+        <ellipse cx="13" cy="39" rx="4" ry="2" fill="#ee999a"/>
+        <ellipse cx="47" cy="39" rx="4" ry="2" fill="#ee999a"/>
+        <path d="M27 38 Q30 36 33 38 L30 41Z" fill="#b9777b"/>
+        <path d="M30 41 Q26 47 23 42 M30 41 Q34 47 37 42" fill="none" stroke="#76534c" stroke-width="1.6"/>
+      </symbol>`;
+    }).join('');
+
+    function catMarkup(index) {
+      return `<svg class="cat" viewBox="0 0 60 60" aria-hidden="true" focusable="false"><use href="#cat-${index}"/></svg>`;
+    }
+
+    find('mascots').innerHTML = [2, 0, 4].map(catMarkup).join('');
+    const tiles = Array.from({ length: WIDTH * HEIGHT }, () => {
+      const tile = document.createElement('div');
+      tile.className = 'cell';
+      field.append(tile);
+      return tile;
+    });
+
+    let board = Array(WIDTH * HEIGHT).fill(EMPTY);
+    let piece = null;
+    let next = null;
+    let phase = 'idle';
+    let timer;
+    let score = 0;
+    let best = loadBest();
+    let maxChain = 0;
+    let level = 1;
+
+    function loadBest() {
+      try {
+        const saved = Number(localStorage.getItem(BEST_KEY));
+        if (Number.isSafeInteger(saved) && saved > 0) return saved;
+      } catch {
+        // The game also works when browser storage is blocked.
+      }
+      return 0;
+    }
+
+    function makePair() {
+      return [0, 1].map(() => Math.floor(Math.random() * cats.length));
+    }
+
+    function pieceCells({ x, y, rotation, base, partner }) {
+      const [dx, dy] = DIRECTIONS[rotation];
+      return [[x, y, base], [x + dx, y + dy, partner]];
+    }
+
+    function cellIndex(x, y) {
+      return y * WIDTH + x;
+    }
+
+    function inside(x, y) {
+      return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+    }
+
+    function fits(candidate) {
+      return pieceCells(candidate).every(([x, y]) => inside(x, y) && board[cellIndex(x, y)] === EMPTY);
+    }
+
+    function landingPosition() {
+      let landing = { ...piece };
+      while (fits({ ...landing, y: landing.y + 1 })) landing.y += 1;
+      return landing;
+    }
+
+    function renderBoard(flashing = []) {
+      const visible = board.slice();
+      const states = Array(board.length).fill('');
+      if (piece) {
+        for (const [x, y, cat] of pieceCells(landingPosition())) {
+          let index = cellIndex(x, y);
+          if (piece.rotation % 2 === 1) {
+            while (index + WIDTH < board.length && board[index + WIDTH] === EMPTY) index += WIDTH;
+          }
+          visible[index] = cat;
+          states[index] = ' ghost';
+        }
+        for (const [x, y, cat] of pieceCells(piece)) {
+          const index = cellIndex(x, y);
+          visible[index] = cat;
+          states[index] = ' active';
+        }
+      }
+      for (const index of flashing) states[index] = ' pop';
+      tiles.forEach((tile, index) => {
+        const cat = visible[index];
+        const className = 'cell' + states[index];
+        if (tile.className !== className) tile.className = className;
+        if (tile.dataset.cat !== String(cat)) {
+          tile.dataset.cat = cat;
+          tile.innerHTML = cat === EMPTY ? '' : catMarkup(cat);
+        }
+      });
+    }
+
+    function renderScore() {
+      scoreDisplay.textContent = score;
+      chainDisplay.textContent = maxChain;
+      bestDisplay.textContent = best;
+      levelDisplay.textContent = level;
+    }
+
+    function renderNext() {
+      if (!next) {
+        nextDisplay.replaceChildren();
+        nextDisplay.removeAttribute('aria-label');
+        nextDisplay.removeAttribute('role');
+        return;
+      }
+      const [base, partner] = next;
+      nextDisplay.setAttribute('role', 'img');
+      nextDisplay.setAttribute('aria-label', `上が${cats[partner].name}、下が${cats[base].name}`);
+      nextDisplay.innerHTML = [partner, base].map((cat) => `<div class="next">${catMarkup(cat)}</div>`).join('');
+    }
+
+    function setPhase(newPhase) {
+      phase = newPhase;
+      overlay.hidden = phase === 'playing' || phase === 'clearing';
+      for (const button of controls) button.disabled = phase !== 'playing';
+      pauseButton.disabled = phase !== 'playing';
+      restartButton.disabled = !overlay.hidden;
+
+      if (phase === 'paused') {
+        overlayTitle.textContent = '一時停止中';
+        overlayDetail.hidden = true;
+        play.textContent = '再開する';
+        play.focus({ preventScroll: true });
+      }
+      if (phase === 'over') {
+        overlayTitle.textContent = 'ゲームオーバー';
+        overlayDetail.textContent = `${score} 点`;
+        overlayDetail.hidden = false;
+        play.textContent = 'もう一度遊ぶ';
+        play.focus({ preventScroll: true });
+      }
+    }
+
+    function scheduleFall() {
+      clearTimeout(timer);
+      timer = setTimeout(stepDown, Math.max(250, 1000 - (level - 1) * 90));
+    }
+
+    function spawn() {
+      const [base, partner] = next;
+      const candidate = { x: 2, y: 1, rotation: 0, base, partner };
+      if (!fits(candidate)) {
+        piece = null;
+        next = null;
+        status.textContent = `ゲーム終了。スコアは ${score} 点！`;
+        setPhase('over');
+      } else {
+        piece = candidate;
+        next = makePair();
+        setPhase('playing');
+        if (document.hidden) pause();
+        else scheduleFall();
+      }
+      renderNext();
+      renderBoard();
+    }
+
+    function start() {
+      clearTimeout(timer);
+      board.fill(EMPTY);
+      score = 0;
+      maxChain = 0;
+      level = 1;
+      next = makePair();
+      status.textContent = '4匹の仲間を集めよう！';
+      renderScore();
+      spawn();
+      field.focus({ preventScroll: true });
+    }
+
+    function settleBoard() {
+      for (let x = 0; x < WIDTH; x += 1) {
+        let writeRow = HEIGHT - 1;
+        for (let y = HEIGHT - 1; y >= 0; y -= 1) {
+          const cat = board[cellIndex(x, y)];
+          if (cat !== EMPTY) {
+            board[cellIndex(x, writeRow)] = cat;
+            writeRow -= 1;
+          }
+        }
+        for (let y = writeRow; y >= 0; y -= 1) board[cellIndex(x, y)] = EMPTY;
+      }
+    }
+
+    function matchGroups() {
+      const seen = new Set();
+      const matched = [];
+      for (let index = 0; index < board.length; index += 1) {
+        if (board[index] === EMPTY || seen.has(index)) continue;
+        const group = [index];
+        seen.add(index);
+        for (let cursor = 0; cursor < group.length; cursor += 1) {
+          const x = group[cursor] % WIDTH;
+          const y = Math.floor(group[cursor] / WIDTH);
+          for (const [dx, dy] of DIRECTIONS) {
+            const neighbor = cellIndex(x + dx, y + dy);
+            if (inside(x + dx, y + dy) && !seen.has(neighbor) && board[neighbor] === board[index]) {
+              seen.add(neighbor);
+              group.push(neighbor);
+            }
+          }
+        }
+        if (group.length >= 4) matched.push(...group);
+      }
+      return matched;
+    }
+
+    function resolveMatches(chain = 1) {
+      const matched = matchGroups();
+      if (!matched.length) {
+        spawn();
+        return;
+      }
+
+      const points = matched.length * 10 * chain;
+      score += points;
+      maxChain = Math.max(maxChain, chain);
+      level = 1 + Math.floor(score / 600);
+      if (score > best) {
+        best = score;
+        try {
+          localStorage.setItem(BEST_KEY, String(best));
+        } catch {
+          // Keep the best score in memory for this visit.
+        }
+      }
+      status.textContent = chain === 1
+        ? `🐾 ${matched.length}匹そろった！ ＋${points}点`
+        : `✨ ${chain}連鎖！ ＋${points}点`;
+      renderScore();
+      renderBoard(matched);
+      timer = setTimeout(() => {
+        for (const index of matched) board[index] = EMPTY;
+        settleBoard();
+        renderBoard();
+        timer = setTimeout(() => resolveMatches(chain + 1), 200);
+      }, 350);
+    }
+
+    function lockPiece() {
+      clearTimeout(timer);
+      for (const [x, y, cat] of pieceCells(piece)) board[cellIndex(x, y)] = cat;
+      piece = null;
+      settleBoard();
+      setPhase('clearing');
+      resolveMatches();
+    }
+
+    function tryMove(candidate) {
+      if (!fits(candidate)) return false;
+      piece = candidate;
+      renderBoard();
+      return true;
+    }
+
+    function move(dx) {
+      if (phase === 'playing') tryMove({ ...piece, x: piece.x + dx });
+    }
+
+    function rotate() {
+      if (phase !== 'playing') return;
+      const rotation = (piece.rotation + 1) % DIRECTIONS.length;
+      for (const [dx, dy] of ROTATION_KICKS) {
+        if (tryMove({ ...piece, rotation, x: piece.x + dx, y: piece.y + dy })) break;
+      }
+    }
+
+    function stepDown() {
+      if (phase !== 'playing') return;
+      if (tryMove({ ...piece, y: piece.y + 1 })) scheduleFall();
+      else lockPiece();
+    }
+
+    function drop() {
+      if (phase !== 'playing') return;
+      piece = landingPosition();
+      lockPiece();
+    }
+
+    function pause() {
+      if (phase !== 'playing') return;
+      clearTimeout(timer);
+      status.textContent = '休憩中…';
+      setPhase('paused');
+    }
+
+    function resume() {
+      status.textContent = 'ゲーム再開！';
+      setPhase('playing');
+      scheduleFall();
+      field.focus({ preventScroll: true });
+    }
+
+    find('left').addEventListener('click', () => move(-1));
+    find('right').addEventListener('click', () => move(1));
+    find('rotate').addEventListener('click', rotate);
+    find('drop').addEventListener('click', drop);
+    pauseButton.addEventListener('click', pause);
+    restartButton.addEventListener('click', start);
+    play.addEventListener('click', () => {
+      if (phase === 'paused') resume();
+      else start();
+    });
+
+    const keyboardActions = {
+      ArrowLeft: () => move(-1),
+      ArrowRight: () => move(1),
+      ArrowUp: rotate,
+      ArrowDown: stepDown,
+      ' ': drop
+    };
+    document.addEventListener('keydown', (event) => {
+      const action = Object.hasOwn(keyboardActions, event.key) ? keyboardActions[event.key] : null;
+      if (phase !== 'playing' || !action || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === ' ' && event.target instanceof HTMLButtonElement) return;
+      event.preventDefault();
+      if (event.repeat && (event.key === ' ' || event.key === 'ArrowUp')) return;
+      action();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pause();
+    });
+
+    // ---- ジャイロ操作(ボタン・キーボードはそのままフォールバックとして使える) ----
+    const gyroToggle = find('gyro-toggle');
+    const gyroCal = find('gyro-cal');
+    const gyroNote = find('gyro-note');
+    const gyroSens = find('gyro-sens');
+    const gauge = find('gauge');
+    const gaugeDot = find('gauge-dot');
+    const SENS_KEY = 'nekomintgyrosens';
+    const SENS_SCALE = [1.5, 1.2, 1, 0.8, 0.65]; // 感度が高いほどしきい値が小さい
+    const gyro = {
+      on: false, got: false, first: true, hasRate: false, t0: 0, raf: 0,
+      x: 0, y: 0, x0: 0, y0: 0,
+      lastMove: 0, moveArmed: true, softArmed: true, lastSoft: 0,
+      lastTwist: 0, lastFlick: 0, rotArmed: true
+    };
+
+    try {
+      const savedSens = Number(localStorage.getItem(SENS_KEY));
+      if (savedSens >= 1 && savedSens <= 5) gyroSens.value = String(savedSens);
+    } catch {
+      // Sensitivity just resets when storage is blocked.
+    }
+    gyroSens.addEventListener('change', () => {
+      try { localStorage.setItem(SENS_KEY, gyroSens.value); } catch { /* ignore */ }
+    });
+
+    const kScale = () => SENS_SCALE[Number(gyroSens.value) - 1] || 1;
+
+    function showGyroNote(text) {
+      gyroNote.textContent = text;
+      gyroNote.hidden = !text;
+    }
+
+    function screenAngle() {
+      const angle = screen.orientation && typeof screen.orientation.angle === 'number'
+        ? screen.orientation.angle
+        : (typeof window.orientation === 'number' ? window.orientation : 0);
+      return ((angle % 360) + 360) % 360;
+    }
+
+    // 画面の向きに合わせて、端末の傾きを「画面の左右(x)」「画面の手前/奥(y)」に直す
+    function onOrient(event) {
+      if (event.beta == null || event.gamma == null) return;
+      const b = event.beta;
+      const g = event.gamma;
+      let x;
+      let y;
+      switch (screenAngle()) {
+        case 90: x = b; y = -g; break;
+        case 180: x = -g; y = -b; break;
+        case 270: x = -b; y = g; break;
+        default: x = g; y = b;
+      }
+      if (gyro.first) {
+        gyro.x = x; gyro.y = y;
+        gyro.x0 = x; gyro.y0 = y;
+        gyro.first = false;
+      } else {
+        gyro.x += (x - gyro.x) * 0.3;
+        gyro.y += (y - gyro.y) * 0.3;
+      }
+      gyro.got = true;
+    }
+
+    function pullRate(rate) {
+      switch (screenAngle()) {
+        case 90: return -(rate.gamma || 0);
+        case 180: return -(rate.beta || 0);
+        case 270: return rate.gamma || 0;
+        default: return rate.beta || 0;
+      }
+    }
+
+    function onMotion(event) {
+      const rate = event.rotationRate;
+      if (!rate || rate.alpha == null) return;
+      gyro.hasRate = true;
+      if (phase !== 'playing') return;
+      const now = performance.now();
+      const k = kScale();
+      const twist = Math.abs(rate.alpha);
+      const pull = pullRate(rate);
+      if (twist > 240 * k && twist > Math.abs(pull) && now - gyro.lastTwist > 450) {
+        gyro.lastTwist = now;
+        rotate();
+      } else if (pull > 320 * k && pull > twist * 1.3 && now - gyro.lastFlick > 900) {
+        gyro.lastFlick = now;
+        drop();
+      }
+    }
+
+    function gyroTick(now) {
+      gyro.raf = requestAnimationFrame(gyroTick);
+      if (!gyro.on || !gyro.got) return;
+      const k = kScale();
+      const dead = 8 * k;
+      const max = 35 * k;
+      const soft = 20 * k;
+      const dx = gyro.x - gyro.x0;
+      const dy = gyro.y - gyro.y0;
+
+      gaugeDot.style.left = `${50 + Math.max(-1, Math.min(1, dx / max)) * 50}%`;
+      gaugeDot.classList.toggle('soft', dy >= soft);
+
+      if (phase !== 'playing') {
+        gyro.softArmed = false; // 次のねこが出た直後に勝手に落ちないように
+        gyro.moveArmed = true;
+        gyro.rotArmed = false;
+        return;
+      }
+
+      // 左右: 傾けた瞬間に1歩、傾けっぱなしなら角度に応じた速さで連続移動
+      const ax = Math.abs(dx);
+      if (ax < dead * 0.6) gyro.moveArmed = true;
+      if (ax >= dead) {
+        const ratio = Math.min(1, (ax - dead) / (max - dead));
+        const interval = 320 - 230 * ratio;
+        if (gyro.moveArmed) {
+          move(Math.sign(dx));
+          gyro.moveArmed = false;
+          gyro.lastMove = now;
+        } else if (now - gyro.lastMove >= interval) {
+          move(Math.sign(dx));
+          gyro.lastMove = now;
+        }
+      }
+
+      // 手前に傾けたまま: ソフトドロップ
+      if (dy < soft * 0.6) gyro.softArmed = true;
+      if (dy >= soft && gyro.softArmed && now - gyro.lastSoft >= 80) {
+        gyro.lastSoft = now;
+        stepDown();
+      }
+
+      // ひねり検出(devicemotion)が使えない端末では、奥に傾けると回転
+      if (!gyro.hasRate && now - gyro.t0 > 1500) {
+        const away = -dy;
+        if (away < soft * 0.6) gyro.rotArmed = true;
+        if (away >= soft && gyro.rotArmed) {
+          gyro.rotArmed = false;
+          rotate();
+        }
+      }
+    }
+
+    // センサーが届かないときに原因を切り分けるための診断文字列
+    function gyroDiag() {
+      let policy = '不明';
+      try {
+        const pp = document.permissionsPolicy || document.featurePolicy;
+        if (pp && pp.allowsFeature) {
+          const ok = (name) => (pp.allowsFeature(name) ? '許可' : 'ブロック');
+          policy = `gyroscope ${ok('gyroscope')} / accelerometer ${ok('accelerometer')}`;
+        }
+      } catch {
+        // keep '不明'
+      }
+      let framed = true;
+      try { framed = window.self !== window.top; } catch { /* cross-origin parent */ }
+      const secure = window.isSecureContext ? 'はい' : 'いいえ';
+      return `診断: 埋め込み表示=${framed ? 'はい' : 'いいえ'} / HTTPS=${secure} / ${policy}`;
+    }
+
+    function calibrateGyro() {
+      if (!gyro.on) return;
+      if (gyro.got) {
+        gyro.x0 = gyro.x;
+        gyro.y0 = gyro.y;
+      } else {
+        gyro.first = true;
+      }
+    }
+
+    function disableGyro(note = '') {
+      gyro.on = false;
+      window.removeEventListener('deviceorientation', onOrient);
+      window.removeEventListener('devicemotion', onMotion);
+      cancelAnimationFrame(gyro.raf);
+      gyroToggle.textContent = '📱 ジャイロ操作：OFF';
+      gyroToggle.setAttribute('aria-pressed', 'false');
+      gyroCal.disabled = true;
+      gauge.hidden = true;
+      showGyroNote(note);
+    }
+
+    async function enableGyro() {
+      if (!('DeviceOrientationEvent' in window)) {
+        showGyroNote('この端末・ブラウザではジャイロが使えないみたい。ボタンで遊んでね。');
+        return;
+      }
+      // iOS Safari は、タップ操作の中で許可をもらう必要がある
+      const Permission = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'
+        ? DeviceMotionEvent
+        : (typeof DeviceOrientationEvent.requestPermission === 'function' ? DeviceOrientationEvent : null);
+      if (Permission) {
+        try {
+          if (await Permission.requestPermission() !== 'granted') {
+            showGyroNote('モーションセンサーの許可がもらえなかったよ。ボタンで遊んでね。');
+            return;
+          }
+        } catch {
+          showGyroNote('モーションセンサーの許可を取れなかったよ。ボタンで遊んでね。');
+          return;
+        }
+      }
+      Object.assign(gyro, { on: true, got: false, first: true, hasRate: false, t0: performance.now(), softArmed: false, moveArmed: true, rotArmed: false });
+      window.addEventListener('deviceorientation', onOrient);
+      window.addEventListener('devicemotion', onMotion);
+      gyro.raf = requestAnimationFrame(gyroTick);
+      gyroToggle.textContent = '📱 ジャイロ操作：ON';
+      gyroToggle.setAttribute('aria-pressed', 'true');
+      gyroCal.disabled = false;
+      gauge.hidden = false;
+      showGyroNote('');
+      status.textContent = '📱 ジャイロON！周りに気をつけて遊ぼうね！';
+      setTimeout(() => {
+        if (gyro.on && !gyro.got) {
+          disableGyro(`センサーの値が届かなかったよ（この表示環境ではジャイロが使えないのかも）。ボタンで遊んでね。\n【${gyroDiag()}】`);
+        }
+      }, 1500);
+    }
+
+    gyroToggle.addEventListener('click', () => {
+      if (gyro.on) disableGyro();
+      else enableGyro();
+    });
+    gyroCal.addEventListener('click', () => {
+      calibrateGyro();
+      showGyroNote('いまの持ち方を基準にしたよ');
+    });
+    play.addEventListener('click', calibrateGyro);
+    restartButton.addEventListener('click', calibrateGyro);
+    const onScreenTurn = () => { gyro.first = true; };
+    window.addEventListener('orientationchange', onScreenTurn);
+    if (screen.orientation) screen.orientation.addEventListener('change', onScreenTurn);
+
+    status.textContent = 'ねこは2匹ずつ落ちてくるよ';
+    setPhase('idle');
+    renderBoard();
+    renderScore();
+  </script>
+</body>
+</html>
